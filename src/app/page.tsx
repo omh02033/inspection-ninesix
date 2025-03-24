@@ -325,6 +325,7 @@ export default () => {
                       }
                       style={{
                         fontSize: '1.3rem',
+                        width: 'calc(100% - 6rem)',
                       }}
                     />
                   ) : (
@@ -405,6 +406,7 @@ export default () => {
                   placeholder="곡 제목"
                   style={{
                     fontSize: '1.3rem',
+                    width: 'calc(100% - 6rem)',
                   }}
                 />
                 <div className={style.modal__content__setupBox__header__iconBox}>
@@ -555,7 +557,7 @@ export default () => {
             불러오는 중..
             <br />
             <span className={style.container__call}>
-              로딩이 길어지거나 문제가 반복되면 연락주세요 :{' '}
+              로딩이 길어지거나 문제가 반복되면 연락주세요 :<br />
               <a href="tel:+821040389960">010. 4038. 9960 (전 NX 27기 오명훈)</a>
             </span>
           </span>
