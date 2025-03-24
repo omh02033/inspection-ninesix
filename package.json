@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "next build",
+    "build": "npm run prisma:push && next build",
     "start": "next start",
     "lint": "next lint",
     "prisma:push": "npx prisma format && npx prisma db push --accept-data-loss && npx prisma generate"
