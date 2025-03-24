@@ -24,5 +24,8 @@
   },
   "typescript.tsdk": "node_modules/typescript/lib",
   "typescript.enablePromptUseWorkspaceTsdk": true,
+  "[scss]": {
+    "editor.defaultFormatter": "sibiraj-s.vscode-scss-formatter"
+  },
   "biome.lspBin": "node_modules/@biomejs/biome/bin/biome"
 }

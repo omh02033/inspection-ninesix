@@ -5,23 +5,43 @@ import { DndContext, type DragEndEvent, MouseSensor, TouchSensor, useSensor, use
 import { restrictToVerticalAxis, restrictToWindowEdges } from '@dnd-kit/modifiers';
 import { SortableContext, arrayMove, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { Add, PushPin, PushPinOutlined } from '@mui/icons-material';
+import { Close, DeleteOutline, Edit } from '@mui/icons-material';
 import Button from '@mui/material/Button';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 import { useEffect, useRef, useState } from 'react';
-import { musics as Musics, members } from './mock';
+import { ToastContainer, toast } from 'react-toastify';
 import style from './page.module.scss';
 
+interface Music {
+  id: string;
+  title: string;
+  Users: Array<{
+    name: string;
+  }>;
+}
+type Musics = Array<Music>;
+
 export default () => {
+  const [members, setMembers] = useState<Array<string>>([]);
   const [disableMember, setDisableMember] = useState<Array<string>>([]);
   const [isSelected, setIsSelected] = useState<boolean>(true);
   const [isShowModal, setIsShowModal] = useState<boolean>(false);
   const [isShowOrderModal, setIsShowOrderModal] = useState<boolean>(false);
+  const [isShowSetupModal, setIsShowSetupModal] = useState<boolean>(false);
   const [lateMember, setLateMember] = useState<Array<string>>([]);
   const [scheMember, setScheMember] = useState<Array<string>>([]);
-  const [resultMusic, setResultMusic] = useState<typeof Musics>([]);
+  const [resultMusic, setResultMusic] = useState<Array<Music>>([]);
   const [isActiveMusic, setIsActiveMusic] = useState<string>('');
-  const [fixedMusic, setFixedMusic] = useState<Array<string>>(['b0']);
+  const [fixedMusic, setFixedMusic] = useState<Array<string>>([]);
+  const [editingMusic, setEditingMusic] = useState<{
+    [key: string]: Music;
+  }>({});
+  const [addingMusic, setAddingMusic] = useState<{
+    title: string;
+    users: string;
+  }>();
+  const [isLoading, setIsLoading] = useState<boolean>(true);
 
   const sensors = useSensors(
     useSensor(MouseSensor, {
@@ -103,7 +123,18 @@ export default () => {
   }, [isSelected]);
 
   useEffect(() => {
-    setResultMusic(Musics);
+    (async () => {
+      const res = await fetch('/music').then((data) => data.json());
+      setResultMusic(res.musics);
+      const users = [];
+      for (const music of res.musics) {
+        for (const user of music.Users) {
+          users.push(user.name);
+        }
+      }
+      setMembers(Array.from(new Set(users)));
+      setIsLoading(false);
+    })();
   }, []);
 
   const setSequence = () => {
@@ -114,23 +145,23 @@ export default () => {
       musicSequenceBasic[i.title] = 0;
       let isFirst = false;
       let isLate = false;
-      for (const j of i.members) {
-        if (scheMember.includes(j)) {
+      for (const j of i.Users) {
+        if (scheMember.includes(j.name)) {
           musicSequenceBasic[i.title] += 1;
           isFirst = true;
         }
-        if (lateMember.includes(j)) {
+        if (lateMember.includes(j.name)) {
           musicSequenceBasic[i.title] -= 1;
           isLate = true;
         }
       }
       if (isFirst && isLate) musicSequenceBasic[i.title] = 0;
 
-      const ableUsers = i.members.filter((member) => !disableMember.includes(member));
+      const ableUsers = i.Users.filter((member) => !disableMember.includes(member.name));
       if (ableUsers.length <= 1) musicSequenceBasic[i.title] -= members.length;
     }
 
-    function shuffleArray(array: typeof Musics): typeof Musics {
+    function shuffleArray(array: Musics): Musics {
       for (let i = array.length - 1; i > 0; i--) {
         const j = Math.floor(Math.random() * (i + 1));
         if (fixedMusic.includes(array[i].id) || fixedMusic.includes(array[j].id)) continue;
@@ -139,17 +170,17 @@ export default () => {
       return array;
     }
 
-    function countOverlappingMembers(musics: typeof Musics): number {
+    function countOverlappingMembers(musics: Musics): number {
       let overlapCount = 0;
       for (let i = 0; i < musics.length - 1; i++) {
-        const currentMembers = Array.from(new Set(musics[i].members));
-        const nextMembers = new Set(musics[i + 1].members);
+        const currentMembers = Array.from(new Set(musics[i].Users.map((e) => e.name)));
+        const nextMembers = new Set(musics[i + 1].Users.map((e) => e.name));
         overlapCount += [...currentMembers].filter((member) => nextMembers.has(member)).length;
       }
       return overlapCount;
     }
 
-    function findOptimalOrder(musics: typeof Musics, attempts = 1000): typeof Musics {
+    function findOptimalOrder(musics: Musics, attempts = 1000): Musics {
       let bestOrder = musics.slice();
       let bestOverlap = countOverlappingMembers(bestOrder);
 
@@ -169,12 +200,18 @@ export default () => {
     const processFM = Object.keys(musicSequenceBasic).sort((a, b) => musicSequenceBasic[b] - musicSequenceBasic[a]);
 
     const middleMusics = processFM.filter((m) => musicSequenceBasic[m] === 0);
-    const shuffledMusics = findOptimalOrder(middleMusics.map((e) => Musics[Musics.findIndex((m) => m.title === e)]));
+    const shuffledMusics = findOptimalOrder(
+      middleMusics.map((e) => resultMusic[resultMusic.findIndex((m) => m.title === e)]),
+    );
 
     setResultMusic([
-      ...processFM.filter((m) => musicSequenceBasic[m] > 0).map((e) => Musics[Musics.findIndex((m) => m.title === e)]),
+      ...processFM
+        .filter((m) => musicSequenceBasic[m] > 0)
+        .map((e) => resultMusic[resultMusic.findIndex((m) => m.title === e)]),
       ...shuffledMusics,
-      ...processFM.filter((m) => musicSequenceBasic[m] < 0).map((e) => Musics[Musics.findIndex((m) => m.title === e)]),
+      ...processFM
+        .filter((m) => musicSequenceBasic[m] < 0)
+        .map((e) => resultMusic[resultMusic.findIndex((m) => m.title === e)]),
     ]);
 
     containerRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
@@ -192,8 +229,217 @@ export default () => {
     }
   };
 
+  const saveMusic = async (musicId: string) => {
+    const passw = prompt('비밀번호');
+    if (!passw) return;
+    setIsLoading(true);
+    const res = await fetch('/music', {
+      method: 'PUT',
+      body: JSON.stringify({
+        musicId,
+        music: editingMusic[musicId].title,
+        users: editingMusic[musicId].Users.map((e) => e.name),
+        pass: passw,
+      }),
+    }).then((data) => data.json());
+    if (!res.success) {
+      setIsLoading(false);
+      toast.error('비밀번호가 일치하지 않습니다');
+      return;
+    }
+    setResultMusic(res.musics);
+    setEditingMusic((prev) => {
+      const p: typeof prev = {};
+      for (const pr of Object.keys(prev)) {
+        if (pr === musicId) continue;
+        p[pr] = prev[pr];
+      }
+      return p;
+    });
+    setIsLoading(false);
+  };
+  const delMusic = async (musicId: string) => {
+    const passw = prompt('비밀번호');
+    if (!passw) return;
+    setIsLoading(true);
+    const res = await fetch('/music', {
+      method: 'DELETE',
+      body: JSON.stringify({
+        musicId,
+        pass: passw,
+      }),
+    }).then((data) => data.json());
+    if (!res.success) {
+      setIsLoading(false);
+      toast.error('비밀번호가 일치하지 않습니다');
+      return;
+    }
+    setResultMusic(res.musics);
+    setIsLoading(false);
+  };
+  const addMusic = async () => {
+    if (!addingMusic || !addingMusic.title) return;
+    const passw = prompt('비밀번호');
+    if (!passw) return;
+    setIsLoading(true);
+    const res = await fetch('/music', {
+      method: 'POST',
+      body: JSON.stringify({
+        music: addingMusic.title,
+        users: addingMusic.users.split(' '),
+        pass: passw,
+      }),
+    }).then((data) => data.json());
+    if (!res.success) {
+      setIsLoading(false);
+      toast.error('비밀번호가 일치하지 않습니다');
+      return;
+    }
+    setResultMusic(res.musics);
+    setAddingMusic(undefined);
+    setIsLoading(false);
+  };
+
   return (
     <div className={style.container} ref={containerRef}>
+      <ToastContainer />
+      <Modal isShowModal={isShowSetupModal} setIsShowModal={setIsShowSetupModal}>
+        <div className={style.modal__content}>
+          <span className={style.modal__content__box__title}>곡 및 인원 변경</span>
+          {resultMusic.map((music, idx) => (
+            <div className={style.modal__content__box} key={`ms${idx}`}>
+              <div className={style.modal__content__setupBox}>
+                <div className={style.modal__content__setupBox__header}>
+                  {Object.keys(editingMusic).includes(music.id) ? (
+                    <input
+                      type="text"
+                      value={editingMusic[music.id].title}
+                      onChange={({ target: { value } }) =>
+                        setEditingMusic((prev) => ({
+                          ...prev,
+                          [music.id]: {
+                            ...prev[music.id],
+                            title: value,
+                          },
+                        }))
+                      }
+                      style={{
+                        fontSize: '1.3rem',
+                      }}
+                    />
+                  ) : (
+                    <span>{music.title}</span>
+                  )}
+                  <div className={style.modal__content__setupBox__header__iconBox}>
+                    {Object.keys(editingMusic).includes(music.id) ? (
+                      <>
+                        <Close
+                          onClick={() =>
+                            setEditingMusic((prev) => {
+                              const p: typeof prev = {};
+                              for (const pr of Object.keys(prev)) {
+                                if (pr === music.id) continue;
+                                p[pr] = prev[pr];
+                              }
+                              return p;
+                            })
+                          }
+                        />
+                        <Button variant="contained" color="inherit" onClick={() => saveMusic(music.id)}>
+                          저장
+                        </Button>
+                      </>
+                    ) : (
+                      <>
+                        <Edit
+                          onClick={() =>
+                            setEditingMusic((prev) => ({
+                              ...prev,
+                              [music.id]: music,
+                            }))
+                          }
+                        />
+                        <DeleteOutline
+                          className={style.modal__content__setupBox__header__delete}
+                          onClick={() => delMusic(music.id)}
+                        />
+                      </>
+                    )}
+                  </div>
+                </div>
+                {Object.keys(editingMusic).includes(music.id) ? (
+                  <input
+                    type="text"
+                    value={editingMusic[music.id].Users.map((e) => e.name).join(' ')}
+                    onChange={({ target: { value } }) =>
+                      setEditingMusic((prev) => ({
+                        ...prev,
+                        [music.id]: {
+                          ...prev[music.id],
+                          Users: value.split(' ').map((e) => ({ name: e })),
+                        },
+                      }))
+                    }
+                    placeholder="띄어쓰기 기준으로 나눕니다"
+                  />
+                ) : (
+                  <span className={style.modal__content__setupBox__users}>
+                    {music.Users.map(({ name }) => name).join(' ')}
+                  </span>
+                )}
+              </div>
+            </div>
+          ))}
+          {!!addingMusic && Object.keys(addingMusic).length > 0 && (
+            <div className={style.modal__content__setupBox}>
+              <div className={style.modal__content__setupBox__header}>
+                <input
+                  type="text"
+                  value={addingMusic.title}
+                  onChange={({ target: { value } }) =>
+                    setAddingMusic((prev) => ({
+                      title: value,
+                      users: prev!.users,
+                    }))
+                  }
+                  placeholder="곡 제목"
+                  style={{
+                    fontSize: '1.3rem',
+                  }}
+                />
+                <div className={style.modal__content__setupBox__header__iconBox}>
+                  <Close onClick={() => setAddingMusic(undefined)} />
+                  <Button variant="contained" color="inherit" onClick={addMusic}>
+                    저장
+                  </Button>
+                </div>
+              </div>
+              <input
+                type="text"
+                value={addingMusic.users}
+                onChange={({ target: { value } }) =>
+                  setAddingMusic((prev) => ({
+                    title: prev!.title,
+                    users: value,
+                  }))
+                }
+                placeholder="인원 (띄어쓰기로 구분합니다)"
+              />
+            </div>
+          )}
+          <Button
+            variant="outlined"
+            color="primary"
+            onClick={() =>
+              setAddingMusic({
+                title: '',
+                users: '',
+              })
+            }>
+            곡 추가
+          </Button>
+        </div>
+      </Modal>
       <Modal isShowModal={isShowModal} setIsShowModal={setIsShowModal}>
         <div className={style.modal__content}>
           <div className={style.modal__content__box}>
@@ -302,6 +548,19 @@ export default () => {
           조건 추가
         </Button>
       </div>
+      {isLoading && (
+        <div className={style.loading}>
+          <div className={style.loading__loader} />
+          <span>
+            불러오는 중..
+            <br />
+            <span className={style.container__call}>
+              로딩이 길어지거나 문제가 반복되면 연락주세요 :{' '}
+              <a href="tel:+821040389960">010. 4038. 9960 (전 NX 27기 오명훈)</a>
+            </span>
+          </span>
+        </div>
+      )}
       <div className={style.container__content}>
         {resultMusic.map((music, idx) => (
           <div
@@ -312,12 +571,12 @@ export default () => {
               <span className={style.container__content__musicBox__title}>{music.title}</span>
             </div>
             <div className={style.container__content__musicBox__memberBox}>
-              {music.members.map((member, i) => (
+              {music.Users.map(({ name }, i) => (
                 <span
                   key={`music${idx}member${i}`}
-                  className={`${style.container__content__musicBox__memberBox__member} ${disableMember.includes(member) ? style['container__content__musicBox__memberBox__member--disabled'] : lateMember.includes(member) ? style['container__content__musicBox__memberBox__member--late'] : scheMember.includes(member) ? style['container__content__musicBox__memberBox__member--sche'] : (idx !== resultMusic.length - 1 && resultMusic[idx + 1].members.includes(member)) || (idx !== 0 && resultMusic[idx - 1].members.includes(member)) ? style['container__content__musicBox__memberBox__member--overlap'] : ''}`}
-                  onClick={() => setDisable(member)}>
-                  {member}
+                  className={`${style.container__content__musicBox__memberBox__member} ${disableMember.includes(name) ? style['container__content__musicBox__memberBox__member--disabled'] : lateMember.includes(name) ? style['container__content__musicBox__memberBox__member--late'] : scheMember.includes(name) ? style['container__content__musicBox__memberBox__member--sche'] : (idx !== resultMusic.length - 1 && resultMusic[idx + 1].Users.map((e) => e.name).includes(name)) || (idx !== 0 && resultMusic[idx - 1].Users.map((e) => e.name).includes(name)) ? style['container__content__musicBox__memberBox__member--overlap'] : ''}`}
+                  onClick={() => setDisable(name)}>
+                  {name}
                 </span>
               ))}
             </div>
@@ -330,6 +589,12 @@ export default () => {
       <Button variant="outlined" color="primary" onClick={() => setIsShowOrderModal(true)}>
         순서 직접 변경
       </Button>
+      <Button variant="outlined" color="primary" onClick={() => setIsShowSetupModal(true)}>
+        곡 및 인원 수정
+      </Button>
+      <span className={style.container__call}>
+        문제 발생 시 연락주세요 : <a href="tel:+821040389960">010. 4038. 9960 (전 NX 27기 오명훈)</a>
+      </span>
     </div>
   );
 };
