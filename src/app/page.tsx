@@ -29,6 +29,7 @@ export default () => {
   const [isShowModal, setIsShowModal] = useState<boolean>(false);
   const [isShowOrderModal, setIsShowOrderModal] = useState<boolean>(false);
   const [isShowSetupModal, setIsShowSetupModal] = useState<boolean>(false);
+  const [isShowPasteModal, setIsShowPasteModal] = useState<boolean>(false);
   const [lateMember, setLateMember] = useState<Array<string>>([]);
   const [scheMember, setScheMember] = useState<Array<string>>([]);
   const [resultMusic, setResultMusic] = useState<Array<Music>>([]);
@@ -303,6 +304,28 @@ export default () => {
   return (
     <div className={style.container} ref={containerRef}>
       <ToastContainer />
+      <Modal isShowModal={isShowPasteModal} setIsShowModal={setIsShowPasteModal}>
+        <div
+          className={style.modal__content}
+          style={{
+            height: '100%',
+          }}>
+          <div className={style.modal__content__box}>
+            <span className={style.modal__content__box__title}>복사하기</span>
+            <textarea value={resultMusic.map((m, idx) => `${idx + 1}. ${m.title}`).join('\n')} autoFocus />
+            <Button
+              onClick={() =>
+                navigator.clipboard
+                  .writeText(resultMusic.map((m, idx) => `${idx + 1}. ${m.title}`).join('\n'))
+                  .then(() => {
+                    toast.success('복사되었습니다');
+                  })
+              }>
+              복사하기
+            </Button>
+          </div>
+        </div>
+      </Modal>
       <Modal isShowModal={isShowSetupModal} setIsShowModal={setIsShowSetupModal}>
         <div className={style.modal__content}>
           <span className={style.modal__content__box__title}>곡 및 인원 변경</span>
@@ -594,6 +617,7 @@ export default () => {
       <Button variant="outlined" color="primary" onClick={() => setIsShowSetupModal(true)}>
         곡 및 인원 수정
       </Button>
+      <Button onClick={() => setIsShowPasteModal(true)}>복사하기</Button>
       <span className={style.container__call}>
         문제 발생 시 연락주세요 : <a href="tel:+821040389960">010. 4038. 9960 (전 NX 27기 오명훈)</a>
       </span>
